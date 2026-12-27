@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图片下载器 · 新架构版</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--text:#1f2937;--muted:#6b7280;--line:#e5e9f2;--blue:#2563eb;--blue-h:#1d4ed8;--green:#059669;--amber:#d97706;--red:#dc2626}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;padding:28px 18px 40px}
+  .wrap{max-width:900px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+  .logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#2563eb);display:grid;place-items:center;color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.22)}
+  h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:12px;margin-top:1px}
+  .badge{margin-left:auto;font-size:12px;padding:5px 12px;border-radius:999px;background:#e8f5ee;color:var(--green);font-weight:600}
+  .badge.busy{background:#fef3c7;color:var(--amber)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:0 2px 10px rgba(15,23,42,.03);margin-bottom:16px}
+  label{display:block;font-size:13px;font-weight:600;margin:0 0 6px;color:#374151}
+  .hint{font-size:11px;color:var(--muted);margin:5px 0 0}
+  input[type=text],input[type=number]{width:100%;padding:10px 12px;border:1px solid #d5dce8;border-radius:9px;font:14px/1.4 inherit;color:var(--text);background:#fcfdff;outline:none;transition:.15s}
+  input[type=text]:focus,input[type=number]:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-top:16px}
+  .row{display:flex;gap:8px;align-items:center}
+  .row input{flex:1}
+  .btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px}
+  button{border:0;border-radius:9px;padding:10px 18px;font:600 14px inherit;cursor:pointer;transition:.15s}
+  .primary{background:var(--blue);color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.22)}
+  .primary:hover{background:var(--blue-h)}
+  .primary:disabled{opacity:.55;cursor:not-allowed}
+  .ghost{background:#f1f5f9;color:#475569}
+  .ghost:hover{background:#e2e8f0}
+  .chip{background:#eef4ff;color:#1d4ed8;font-size:12px;padding:5px 10px;border-radius:7px;font-weight:500}
+  .chip:hover{background:#dbeafe}
+  .opts{display:flex;gap:22px;flex-wrap:wrap;margin:14px 0 4px;font-size:13px;color:#374151}
+  .opts label{display:flex;align-items:center;gap:7px;margin:0;font-weight:500;cursor:pointer}
+  .opts input{width:16px;height:16px;accent-color:var(--blue)}
+  .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:16px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .stat .k{font-size:11px;color:var(--muted)}
+  .stat .v{font-size:20px;font-weight:700;margin-top:2px}
+  .v.ok{color:var(--green)} .v.dup{color:var(--blue)} .v.err{color:var(--red)} .v.warn{color:var(--amber)}
+  .loghead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .loghead label{margin:0}
+  #log{background:#0f172a;color:#d7e3f4;border-radius:10px;padding:12px 14px;height:300px;overflow-y:auto;font:12px/1.7 Consolas,"Cascadia Mono","Microsoft YaHei",monospace;white-space:pre-wrap;word-break:break-all}
+  #log .t{color:#64748b;margin-right:8px}
+  #log .err{color:#fca5a5} #log .ok{color:#86efac} #log .warn{color:#fcd34d}
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:18px}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+  .toast.show{opacity:1}
+  @media(max-width:720px){.grid2,.grid3{grid-template-columns:1fr 1fr}.stats{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+    <div><h1>图片下载器 <span style="font-size:12px;color:#2563eb;vertical-align:middle">新架构版</span></h1><div class="sub">帖图大图 · 原图优先 · 构造链接校验 · 无效舍弃 · 内容去重</div></div>
+    <div class="badge" id="badge">就绪</div>
+  </header>
+
+  <div class="card">
+    <label for="url">帖子 / 版块 / 图片链接</label>
+    <input type="text" id="url" placeholder="例如：https://jvcxp.live/read-htm-tid-3212796.html 或版块链接">
+    <div class="hint">只收集帖子正文里的贴图附件；头像、等级图标、勋章、广告、表情等小图不会进入候选。</div>
+
+    <div class="grid2">
+      <div>
+        <label for="pages">页码（帖子或版块）</label>
+        <input type="text" id="pages" placeholder="留空=第1页；all=全部页；支持 1-13、2,4">
+      </div>
+      <div>
+        <label for="out">保存目录</label>
+        <div class="row"><input type="text" id="out"><button class="ghost" id="openBtn" type="button">打开</button></div>
+      </div>
+    </div>
+
+    <div class="grid3">
+      <div>
+        <label for="exBefore">向前扩展 aid 个数</label>
+        <input type="number" id="exBefore" min="0" value="0">
+      </div>
+      <div>
+        <label for="exAfter">向后扩展 aid 个数</label>
+        <input type="number" id="exAfter" min="0" value="0">
+      </div>
+      <div>
+        <label for="minSide">大图阈值：最小短边 px</label>
+        <input type="number" id="minSide" min="1" value="400">
+      </div>
+      <div>
+        <label for="minKb">大图阈值：最小文件 KB</label>
+        <input type="number" id="minKb" min="1" value="30">
+      </div>
+    </div>
+    <div class="hint" style="margin-top:6px">扩展：在帖子自身附件 ID 区间前后各试探 N 个相邻附件 ID（同时自动补齐区间内未展示的 ID）；是图片且达标的保存，其余舍弃。填 0 则只下载帖子页面上的贴图。</div>
+
+    <div class="btns" id="shortcuts" style="margin-top:10px"></div>
+    <div class="opts">
+      <label><input type="checkbox" id="preferOriginal" checked>优先下载原图（附件下载接口，画质最高）</label>
+      <label><input type="checkbox" id="dedup" checked>按图片内容去重（跨文件夹、跨批次）</label>
+    </div>
+    <div class="btns" style="margin-top:14px">
+      <button class="primary" id="startBtn" type="button">开始下载</button>
+      <button class="ghost" id="cancelBtn" type="button" style="display:none">停止</button>
+      <span class="hint" style="margin:0">仅下载登录账号可正常访问的公开图片；付费/隐藏内容不购买、不绕过。</span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">帖子数</div><div class="v" id="sThreads">0</div></div>
+    <div class="stat"><div class="k">候选链接</div><div class="v" id="sCand">0</div></div>
+    <div class="stat"><div class="k">新增大图</div><div class="v ok" id="sSaved">0</div></div>
+    <div class="stat"><div class="k">去重跳过</div><div class="v dup" id="sDup">0</div></div>
+    <div class="stat"><div class="k">小图过滤</div><div class="v warn" id="sSmall">0</div></div>
+    <div class="stat"><div class="k">无效舍弃</div><div class="v err" id="sInvalid">0</div></div>
+  </div>
+
+  <div class="card">
+    <div class="loghead"><label>运行日志</label><button class="ghost" id="clearBtn" type="button" style="padding:5px 12px;font-size:12px">清空</button></div>
+    <div id="log"></div>
+  </div>
+  <footer>新架构版 · 本地运行，数据不上传 · 与旧版程序相互独立</footer>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+let rendered = 0, wasRunning = false;
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2800); }
+async function api(path, body){
+  const r = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
+  return r.json();
+}
+function appendLogs(logs){
+  const box = $('log');
+  for(let i=rendered;i<logs.length;i++){
+    const d = document.createElement('div');
+    const line = String(logs[i]);
+    if(line.startsWith('错误：')||line.startsWith('  舍弃')) d.className='err';
+    else if(line.startsWith('  保存')) d.className='ok';
+    else if(line.startsWith('  过滤')||line.startsWith('  跳过')) d.className='warn';
+    d.innerHTML = '<span class="t">'+new Date().toLocaleTimeString('zh-CN',{hour12:false})+'</span>'+line.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    box.appendChild(d);
+  }
+  rendered = logs.length;
+  box.scrollTop = box.scrollHeight;
+}
+function render(st){
+  const badge = $('badge');
+  badge.textContent = st.running ? '下载中…' : '就绪';
+  badge.className = 'badge' + (st.running ? ' busy' : '');
+  $('startBtn').disabled = st.running;
+  $('startBtn').textContent = st.running ? '下载中…' : '开始下载';
+  $('cancelBtn').style.display = st.running ? '' : 'none';
+  appendLogs(st.logs || []);
+  const r = st.result || {};
+  $('sThreads').textContent = r.threads != null ? r.threads : (r.error ? 0 : 0);
+  $('sCand').textContent = r.candidates != null ? r.candidates : 0;
+  $('sSaved').textContent = r.saved != null ? r.saved : 0;
+  $('sDup').textContent = r.duplicates != null ? r.duplicates : 0;
+  $('sSmall').textContent = r.filtered_small != null ? r.filtered_small : 0;
+  $('sInvalid').textContent = r.invalid != null ? r.invalid : (r.error ? 1 : 0);
+  if(wasRunning && !st.running){
+    toast(r.error ? ('出错：'+r.error) : ('完成：新增大图 '+(r.saved||0)+' 张，无效舍弃 '+(r.invalid||0)+' 条'));
+  }
+  wasRunning = st.running;
+}
+async function poll(){
+  try{
+    const st = await api('/api/status');
+    if(!$('out').value && st.default_out) $('out').value = st.default_out;
+    if($('shortcuts').children.length===0 && st.shortcuts){
+      st.shortcuts.forEach(p=>{
+        const b=document.createElement('button'); b.type='button'; b.className='chip'; b.textContent=p;
+        b.onclick=()=>{$('out').value=p;}; $('shortcuts').appendChild(b);
+      });
+    }
+    render(st);
+  }catch(e){}
+  setTimeout(poll, 600);
+}
+$('startBtn').onclick = async ()=>{
+  const body={url:$('url').value.trim(), pages:$('pages').value.trim(), out:$('out').value.trim(),
+              expand_before:parseInt($('exBefore').value||'0',10), expand_after:parseInt($('exAfter').value||'0',10),
+              min_side:parseInt($('minSide').value||'400',10), min_kb:parseInt($('minKb').value||'30',10),
+              prefer_original:$('preferOriginal').checked, dedup:$('dedup').checked};
+  if(!body.url){ toast('请输入链接'); return; }
+  const r=await api('/api/start',body);
+  if(!r.ok){ toast(r.error||'启动失败'); return; }
+  rendered=0; $('log').innerHTML=''; wasRunning=true;
+  poll();
+};
+$('cancelBtn').onclick = async ()=>{
+  const r=await api('/api/cancel',{});
+  toast(r.ok ? '已发送停止指令' : (r.error||'无法停止'));
+};
+$('clearBtn').onclick = ()=>{ $('log').innerHTML=''; };
+$('openBtn').onclick = async ()=>{
+  const r=await api('/api/open',{path:$('out').value.trim()});
+  if(!r.ok) toast(r.error);
+};
+poll();
+</script>
+</body>
+</html>

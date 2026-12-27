@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图片下载器 · 断点续传版</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--text:#1f2937;--muted:#6b7280;--line:#e5e9f2;--blue:#2563eb;--blue-h:#1d4ed8;--green:#059669;--amber:#d97706;--red:#dc2626}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;padding:28px 18px 40px}
+  .wrap{max-width:900px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+  .logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#3b82f6,#2563eb);display:grid;place-items:center;color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.22)}
+  h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:12px;margin-top:1px}
+  .badge{margin-left:auto;font-size:12px;padding:5px 12px;border-radius:999px;background:#e8f5ee;color:var(--green);font-weight:600;white-space:nowrap}
+  .badge.busy{background:#fef3c7;color:var(--amber)}
+  .badge.paused{background:#e0e7ff;color:#4338ca}
+  .pause-tip{margin-top:10px;padding:9px 12px;border-radius:9px;background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;font-size:13px;font-weight:600}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:0 2px 10px rgba(15,23,42,.03);margin-bottom:16px}
+  label{display:block;font-size:13px;font-weight:600;margin:0 0 6px;color:#374151}
+  .hint{font-size:11px;color:var(--muted);margin:5px 0 0}
+  input[type=text]{width:100%;padding:10px 12px;border:1px solid #d5dce8;border-radius:9px;font:14px/1.4 inherit;color:var(--text);background:#fcfdff;outline:none;transition:.15s}
+  input[type=text]:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .grid{display:grid;grid-template-columns:1fr 280px;gap:16px;margin-bottom:16px}
+  .row{display:flex;gap:8px;align-items:center}
+  .row input{flex:1}
+  .btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px}
+  button{border:0;border-radius:9px;padding:10px 18px;font:600 14px inherit;cursor:pointer;transition:.15s}
+  .primary{background:var(--blue);color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.22)}
+  .primary:hover{background:var(--blue-h)}
+  .primary:disabled{opacity:.55;cursor:not-allowed}
+  .ghost{background:#f1f5f9;color:#475569}
+  .ghost:hover{background:#e2e8f0}
+  .ghost:disabled{opacity:.45;cursor:not-allowed}
+  .warnbtn{background:#fef3c7;color:#92400e}
+  .chip{background:#eef4ff;color:#1d4ed8;font-size:12px;padding:5px 10px;border-radius:7px;font-weight:500}
+  .chip:hover{background:#dbeafe}
+  .opts{display:flex;gap:22px;flex-wrap:wrap;margin:14px 0 4px;font-size:13px;color:#374151}
+  .opts label{display:flex;align-items:center;gap:7px;margin:0;font-weight:500;cursor:pointer}
+  .opts input{width:16px;height:16px;accent-color:var(--blue)}
+  .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:16px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .stat .k{font-size:11px;color:var(--muted)}
+  .stat .v{font-size:20px;font-weight:700;margin-top:2px}
+  .v.ok{color:var(--green)} .v.dup{color:var(--blue)} .v.err{color:var(--red)} .v.warn{color:var(--amber)}
+  .resume{display:none;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:12px 16px;margin-bottom:16px;align-items:center;gap:12px;flex-wrap:wrap}
+  .resume.show{display:flex}
+  .resume .txt{flex:1;min-width:260px;font-size:13px;color:#1e3a8a}
+  .resume .txt b{font-size:14px}
+  .fail{display:none;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 16px;margin-bottom:16px;align-items:center;gap:12px;flex-wrap:wrap}
+  .fail.show{display:flex}
+  .fail .txt{flex:1;min-width:260px;font-size:13px;color:#92400e}
+  .fail .txt b{font-size:14px}
+  .progress{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:16px;display:none}
+  .progress.show{display:block}
+  .bar{height:8px;border-radius:99px;background:#e5e9f2;overflow:hidden;margin-top:8px}
+  .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#60a5fa,#2563eb);transition:width .3s}
+  .ptext{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+  .loghead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .loghead label{margin:0}
+  #log{background:#0f172a;color:#d7e3f4;border-radius:10px;padding:12px 14px;height:280px;overflow-y:auto;font:12px/1.7 Consolas,"Cascadia Mono","Microsoft YaHei",monospace;white-space:pre-wrap;word-break:break-all}
+  #log .t{color:#64748b;margin-right:8px}
+  #log .err{color:#fca5a5} #log .ok{color:#86efac} #log .warn{color:#fcd34d}
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:18px}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+  .toast.show{opacity:1}
+  @media(max-width:720px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+    <div><h1>图片下载器</h1><div class="sub">断点续传 · 暂停/继续 · 指纹去重不重下整图 · 自动省流量</div></div>
+    <div class="badge" id="badge">就绪</div>
+  </header>
+
+  <div class="resume" id="resumeBox">
+    <div class="txt" id="resumeTxt"></div>
+    <button class="primary" id="resumeBtn" type="button">继续上次任务</button>
+    <button class="ghost" id="retryBtn" type="button">仅重试失败项</button>
+    <button class="ghost" id="discardBtn" type="button">放弃断点</button>
+  </div>
+
+  <div class="fail" id="failBox">
+    <div class="txt" id="failTxt"></div>
+    <button class="primary" id="retryFailBtn" type="button">重新下载这些图片</button>
+    <button class="ghost" id="openFailBtn" type="button">查看清单</button>
+  </div>
+
+  <div class="card">
+    <label for="url">版块 / 帖子 / 图片链接</label>
+    <input type="text" id="url" placeholder="例如：https://jvcxp.live/thread-htm-fid-487.html 或帖子链接">
+    <div class="grid" style="margin-top:16px;margin-bottom:0">
+      <div>
+        <label for="pages">页码范围（仅版块链接有效）</label>
+        <input type="text" id="pages" placeholder="留空为第 1 页，支持 1-3、2、1-3,5、all">
+      </div>
+      <div>
+        <label for="out">保存目录</label>
+        <div class="row"><input type="text" id="out"><button class="ghost" id="openBtn" type="button">打开</button></div>
+      </div>
+    </div>
+    <div class="btns" id="shortcuts" style="margin-top:10px"></div>
+    <div class="opts">
+      <label><input type="checkbox" id="dedup" checked>按图片内容去重（已下载图片零流量跳过）</label>
+      <label><input type="checkbox" id="perTopic" checked>每个主题单独建文件夹</label>
+      <label><input type="checkbox" id="showBrowser">显示浏览器窗口（仅在需要手动登录/过验证码时勾选，默认后台静默运行）</label>
+    </div>
+    <div class="btns" style="margin-top:14px">
+      <button class="primary" id="startBtn" type="button">开始下载</button>
+      <button class="warnbtn" id="pauseBtn" type="button" style="display:none">暂停</button>
+      <button class="primary" id="continueBtn" type="button" style="display:none">继续</button>
+      <button class="ghost" id="stopBtn" type="button" style="display:none">停止</button>
+      <span class="hint" style="margin:0">付费隐藏内容不会购买；网络异常只记录不暂停，正常情况无需显示浏览器</span>
+    </div>
+    <div class="pause-tip" id="pauseTip" style="display:none"></div>
+  </div>
+
+  <div class="progress" id="progressBox">
+    <div class="ptext"><span id="pLeft">准备中…</span><span id="pRight"></span></div>
+    <div class="bar"><i id="pBar"></i></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">主题数</div><div class="v" id="sTopics">0</div></div>
+    <div class="stat"><div class="k">新增图片</div><div class="v ok" id="sSaved">0</div></div>
+    <div class="stat"><div class="k">去重跳过</div><div class="v dup" id="sDup">0</div></div>
+    <div class="stat"><div class="k">失败</div><div class="v err" id="sFail">0</div></div>
+    <div class="stat"><div class="k">已省流量</div><div class="v warn" id="sSavedBytes">0 MB</div></div>
+    <div class="stat"><div class="k">实际下载</div><div class="v" id="sUsedBytes">0 MB</div></div>
+  </div>
+
+  <div class="card">
+    <div class="loghead"><label>运行日志</label><button class="ghost" id="clearBtn" type="button" style="padding:5px 12px;font-size:12px">清空</button></div>
+    <div id="log"></div>
+  </div>
+  <footer>仅用于下载公开合法的图片资料 · 本地运行，数据不上传 · 进度实时写入本机数据库</footer>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+let rendered = 0, wasRunning = false, currentStatus = null, inputInitialized = false;
+function fmtMB(b){ return ((b||0)/1048576).toFixed(1) + ' MB'; }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),3000); }
+async function api(path, body){
+  const r = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
+  return r.json();
+}
+function appendLogs(logs){
+  const box = $('log');
+  for(let i=rendered;i<logs.length;i++){
+    const d = document.createElement('div');
+    const line = String(logs[i]);
+    if(line.startsWith('错误：')||line.includes('失败')||line.includes('舍弃')||line.includes('网络异常')||line.includes('自动暂停')) d.className='err';
+    else if(line.includes('  保存')||line.includes('缓存命中')) d.className='ok';
+    else if(line.includes('跳过[重复]')||line.includes('指纹命中')||line.includes('早停去重')) d.className='warn';
+    d.innerHTML = '<span class="t">'+new Date().toLocaleTimeString('zh-CN',{hour12:false})+'</span>'+line.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    box.appendChild(d);
+  }
+  rendered = logs.length;
+  box.scrollTop = box.scrollHeight;
+}
+function renderResume(r){
+  const box = $('resumeBox');
+  if(!r || currentStatus.running){ box.classList.remove('show'); return; }
+  const st = r.stats || {}, by = st.by_status || {};
+  const done = st.done || 0, total = st.total || 0;
+  const pages = r.pages || [];
+  let pageTxt = '';
+  if(pages.length) pageTxt = ' · 第 ' + (pages[Math.min(r.done_pages||0, pages.length-1)]) + ' 页（共 ' + pages.length + ' 页）';
+  $('resumeTxt').innerHTML = '<b>发现未完成任务</b>：' + (r.source||'').slice(0,80) +
+    '<br>已完成 ' + done + '/' + total + ' 张图片' + pageTxt +
+    (r.note ? ' · ' + r.note : '') + (by.failed ? ' · 失败 ' + by.failed.count + ' 张' : '');
+  box.classList.add('show');
+}
+function renderProgress(p, r){
+  const box = $('progressBox');
+  if(!p || !currentStatus.running){ box.classList.remove('show'); return; }
+  box.classList.add('show');
+  const st = p.stats || {done:0,total:0,by_status:{}};
+  const by = st.by_status || {};
+  const pages = p.pages || [];
+  let pct = 0, left = '已处理 ' + st.done + ' / ' + st.total + ' 张图片';
+  if(pages.length){
+    const cur = Math.min(p.done_pages||0, pages.length);
+    pct = Math.round((cur + (st.done && st.total ? 0.5 : 0)) / pages.length * 100);
+    left = '第 ' + pages[Math.max(0, cur-1)] + ' 页（' + cur + '/' + pages.length + ' 页） · 主题 ' + (p.topics_done||0) + ' · 图片 ' + st.done + '/' + st.total;
+  } else if(st.total){
+    pct = Math.round(st.done / st.total * 100);
+  }
+  $('pBar').style.width = Math.min(100,pct) + '%';
+  $('pLeft').textContent = left;
+  $('pRight').textContent = (p.current_title ? '当前：' + p.current_title.slice(0,30) : '') +
+    '  新增 ' + (by.saved?by.saved.count:0) + ' · 重复 ' + (by.duplicate?by.duplicate.count:0) + ' · 失败 ' + (by.failed?by.failed.count:0);
+}
+function applyInput(v){
+  if(!v) return;
+  if(v.url != null) $('url').value = v.url;
+  if(v.pages != null) $('pages').value = v.pages;
+  if(v.out != null) $('out').value = v.out;
+  if(v.dedup != null) $('dedup').checked = !!v.dedup;
+  if(v.per_topic != null) $('perTopic').checked = !!v.per_topic;
+  if(v.show_browser != null) $('showBrowser').checked = !!v.show_browser;
+}
+function saveDraft(){
+  try{
+    localStorage.setItem('dl_input_draft', JSON.stringify({
+      url:$('url').value, pages:$('pages').value, out:$('out').value,
+      dedup:$('dedup').checked, per_topic:$('perTopic').checked,
+      show_browser:$('showBrowser').checked, ts:Date.now()
+    }));
+  }catch(e){}
+}
+function compressPages(pages){
+  const a = (pages||[]).slice().sort((x,y)=>x-y);
+  if(!a.length) return '';
+  const ranges = [];
+  let s = a[0], e = a[0];
+  for(let i=1;i<a.length;i++){
+    if(a[i] === e+1){ e = a[i]; }
+    else { ranges.push(s===e ? String(s) : s+'-'+e); s = e = a[i]; }
+  }
+  ranges.push(s===e ? String(s) : s+'-'+e);
+  return ranges.join(',');
+}
+function restoreInput(st){
+  if(inputInitialized) return;
+  inputInitialized = true;
+  let draft = null;
+  try{ draft = JSON.parse(localStorage.getItem('dl_input_draft') || 'null'); }catch(e){}
+  const sv = st.last_input || null;
+  const fromDraft = draft && (!sv || (draft.ts||0) > (sv.ts||0));
+  applyInput(fromDraft ? draft : sv);
+  if(fromDraft) $('out').dataset.edited = '1';
+  if(!$('out').value && st.default_out) $('out').value = st.default_out;
+  if(!$('url').value && st.resumable && st.resumable.source) $('url').value = st.resumable.source;
+  if(!$('pages').value && st.resumable && st.resumable.pages) $('pages').value = compressPages(st.resumable.pages);
+}
+function renderFailed(f){
+  const box = $('failBox');
+  if(!f || !f.count){ box.classList.remove('show'); return; }
+  const recent = (f.items||[]).slice(0,2)
+    .map(x=>(x.topic_title||'未分类')+' #'+(x.img_seq||'?')+'：'+(x.reason||''))
+    .join('；').replace(/</g,'&lt;');
+  $('failTxt').innerHTML = '<b>有 ' + f.count + ' 张图片未正常下载</b>（网络超时/无效响应等），' +
+    '已记入 ' + (f.file || '未下载图片清单.txt') + (recent ? '<br>最近：' + recent.replace(/&/g,'&amp;') : '');
+  $('retryFailBtn').disabled = !!currentStatus.running;
+  box.classList.add('show');
+}
+function render(st){
+  currentStatus = st;
+  restoreInput(st);
+  const outInput = $('out');
+  const jobOut = (st.running && st.current && st.current.out) || (!st.running && st.resumable && st.resumable.out);
+  if(jobOut && document.activeElement !== outInput && (st.running || !outInput.dataset.edited)) outInput.value = jobOut;
+  const badge = $('badge');
+  const paused = !!st.paused;
+  badge.textContent = st.running ? (paused ? '已暂停' : '下载中…') : '就绪';
+  badge.className = 'badge' + (st.running ? (paused ? ' paused' : ' busy') : '');
+  $('startBtn').disabled = st.running;
+  $('startBtn').textContent = st.running ? '下载中…' : '开始下载';
+  $('pauseBtn').style.display = (st.running && !paused) ? '' : 'none';
+  $('continueBtn').style.display = (st.running && paused) ? '' : 'none';
+  $('stopBtn').style.display = st.running ? '' : 'none';
+  const pauseTip = $('pauseTip');
+  if(st.running && paused && st.pause_reason){
+    pauseTip.style.display = '';
+    pauseTip.textContent = '⏸ ' + st.pause_reason + '　（点「继续」恢复，或点「停止」结束本次任务）';
+  } else {
+    pauseTip.style.display = 'none';
+  }
+  appendLogs(st.logs || []);
+  const r = st.result || {};
+  const live = (st.running && st.progress && st.progress.stats) ? st.progress : null;
+  const by = live ? (live.stats.by_status || {}) : {};
+  const cnt = k => (by[k] ? by[k].count : 0);
+  const byt = k => (by[k] ? by[k].bytes : 0);
+  $('sTopics').textContent = live ? (live.topics_done || 0) : (r.threads != null ? r.threads : 0);
+  $('sSaved').textContent = live ? cnt('saved') : (r.saved != null ? r.saved : 0);
+  $('sDup').textContent = live ? cnt('duplicate') : (r.duplicates != null ? r.duplicates : 0);
+  $('sFail').textContent = live ? cnt('failed') : (r.failed != null ? r.failed : (r.error ? 1 : 0));
+  $('sSavedBytes').textContent = live ? fmtMB(byt('saved') + byt('duplicate')) : fmtMB(r.bytes_saved);
+  $('sUsedBytes').textContent = live ? fmtMB(byt('saved')) : fmtMB(r.bytes_downloaded);
+  renderProgress(st.progress, r);
+  renderResume(st.resumable);
+  renderFailed(st.failed);
+  if(wasRunning && !st.running){
+    toast(r.error ? ('出错：'+r.error) : (r.status==='paused' ? ('已暂停并保存断点：'+(r.pause_reason||'')) :
+      ('完成：新增 '+(r.saved||0)+' 张，零流量去重 '+(r.zero_traffic||0)+' 张，省 ' + fmtMB(r.bytes_saved))));
+  }
+  wasRunning = st.running;
+}
+['url','pages','out'].forEach(id=>$(id).addEventListener('input', ()=>{
+  if(id==='out') $('out').dataset.edited = '1';
+  saveDraft();
+}));
+['dedup','perTopic','showBrowser'].forEach(id=>$(id).addEventListener('change', saveDraft));
+async function poll(){
+  try{
+    const st = await api('/api/status');
+    if($('shortcuts').children.length===0 && st.shortcuts){
+      st.shortcuts.forEach(p=>{
+        const b=document.createElement('button'); b.type='button'; b.className='chip'; b.textContent=p;
+        b.onclick=()=>{$('out').value=p;}; $('shortcuts').appendChild(b);
+      });
+    }
+    render(st);
+  }catch(e){}
+  setTimeout(poll, 700);
+}
+$('startBtn').onclick = async ()=>{
+  const body={url:$('url').value.trim(), pages:$('pages').value.trim(), out:$('out').value.trim(),
+              dedup:$('dedup').checked, per_topic:$('perTopic').checked,
+              show_browser:$('showBrowser').checked};
+  if(!body.url){ toast('请输入链接'); return; }
+  const r=await api('/api/start',body);
+  if(!r.ok){ toast(r.error||'启动失败'); return; }
+  saveDraft();
+  rendered=0; $('log').innerHTML=''; wasRunning=true;
+  poll();
+};
+$('pauseBtn').onclick = async ()=>{ const r=await api('/api/pause',{}); toast(r.ok?'已发送暂停指令，当前图片完成后挂起':(r.error||'无法暂停')); };
+$('continueBtn').onclick = async ()=>{ const r=await api('/api/resume',{}); toast(r.ok?'已继续':(r.error||'无法继续')); };
+$('stopBtn').onclick = async ()=>{ const r=await api('/api/cancel',{}); toast(r.ok?'已发送停止指令，断点已保存':(r.error||'无法停止')); };
+$('resumeBtn').onclick = async ()=>{ const r=await api('/api/resume',{}); if(r.ok){ const st=await api('/api/status'); applyInput(st.last_input); saveDraft(); rendered=0; $('log').innerHTML=''; wasRunning=true; } toast(r.ok?'已从断点继续':(r.error||'无法继续')); };
+async function startRetryFailures(out){
+  const r=await api('/api/retry_failed',{out:out || ''});
+  if(!r.ok){ toast(r.error||'无法重下'); return; }
+  const st=await api('/api/status'); applyInput(st.last_input); saveDraft();
+  rendered=0; $('log').innerHTML=''; wasRunning=true;
+  toast('已开始重新下载 ' + r.count + ' 张未成功图片');
+  poll();
+}
+$('retryBtn').onclick = async ()=>{ await startRetryFailures(currentStatus.resumable && currentStatus.resumable.out); };
+$('retryFailBtn').onclick = async ()=>{ await startRetryFailures(currentStatus.failed && currentStatus.failed.out); };
+$('openFailBtn').onclick = async ()=>{
+  const f = currentStatus && currentStatus.failed;
+  if(!f || !f.file){ toast('暂无清单'); return; }
+  const r = await api('/api/open',{path:f.file});
+  if(!r.ok) toast(r.error);
+};
+$('discardBtn').onclick = async ()=>{ const r=await api('/api/discard',{}); toast(r.ok?'已放弃断点':(r.error||'操作失败')); poll(); };
+$('clearBtn').onclick = ()=>{ $('log').innerHTML=''; };
+$('openBtn').onclick = async ()=>{
+  const r=await api('/api/open',{path:$('out').value.trim()});
+  if(!r.ok) toast(r.error);
+};
+poll();
+</script>
+</body>
+</html>

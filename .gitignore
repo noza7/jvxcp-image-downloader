@@ -1,0 +1,22 @@
+# 运行时状态文件与日志
+.pid
+.port
+.last_*.json
+*.log
+.parts/
+*.part
+
+# 本地下载状态数据库与清单
+*.sqlite
+*.sqlite-*
+未下载图片清单.txt
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+.venv/
+
+# 备份与本机工作记录
+*.bak*
+backup_*/
+.workbuddy/
